@@ -1,0 +1,52 @@
+cff-version: 1.2.0
+message: "If you use this software or data, please cite the article below and this repository."
+title: "EHYDRO-Segmentation: Sentinel-1 deep learning workflow for reservoir monitoring (code and trained model)"
+version: "1.0"
+type: software
+authors:
+  - family-names: "Fernández-Fernández"
+    given-names: "David"
+    affiliation: "University of Salamanca"
+  - family-names: "López-Rebollo"
+    given-names: "Jorge"
+    affiliation: "University of Salamanca"
+  - family-names: "Del Pozo"
+    given-names: "Susana"
+    affiliation: "University of Salamanca"
+  - family-names: "Calvo-Montañez"
+    given-names: "Junior Antonio"
+    affiliation: "University of Salamanca"
+  - family-names: "Peraza Cantrabrana"
+    given-names: "Abraham Raziel"
+    affiliation: "University of Salamanca"
+  - family-names: "González-Aguilera"
+    given-names: "Diego"
+    affiliation: "University of Salamanca"
+license: MIT
+doi: "10.5281/zenodo.25236946"
+repository-code: "https://github.com/davidfernandezf/EHYDRO-Segmentation"
+keywords:
+  - Sentinel-1
+  - deep learning
+  - semantic segmentation
+  - reservoir storage
+  - SWOT
+  - water surface elevation
+preferred-citation:
+  type: article
+  title: "From water extent to reservoir storage: an automated Sentinel-1 deep learning workflow for reservoir monitoring"
+  journal: "Journal of Hydrology"
+  status: submitted
+  authors:
+    - family-names: "Fernández-Fernández"
+      given-names: "David"
+    - family-names: "López-Rebollo"
+      given-names: "Jorge"
+    - family-names: "Del Pozo"
+      given-names: "Susana"
+    - family-names: "Calvo-Montañez"
+      given-names: "Junior Antonio"
+    - family-names: "Peraza Cantrabrana"
+      given-names: "Abraham Raziel"
+    - family-names: "González-Aguilera"
+      given-names: "Diego"

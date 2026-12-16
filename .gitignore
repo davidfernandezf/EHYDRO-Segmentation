@@ -1,0 +1,10 @@
+# Results and databases created when the scripts are run
+output/
+
+# Model (downloaded separately)
+model/*.onnx
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

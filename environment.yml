@@ -1,0 +1,33 @@
+# Python environment for EHYDRO-Segmentation (Windows, Linux and macOS).
+#   conda env create -f environment.yml
+#   conda activate satellite-reservoir-monitoring
+# All the libraries are installed with pip: their wheels include their own GDAL and
+# HDF5, so rasterio and h5py do not conflict.
+name: satellite-reservoir-monitoring
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - numpy==1.26.4
+      - pandas==2.2.3
+      - scipy==1.15.1
+      - rasterio==1.3.11
+      - shapely==2.0.7
+      - pyproj==3.6.1
+      - h5py==3.12.1
+      - matplotlib==3.9.4
+      - openpyxl==3.1.5
+      - tqdm==4.67.3
+      - opencv-python-headless==4.10.0.84
+      - earthengine-api==1.5.0
+      - cubo==2024.8.0
+      - xee==0.0.20
+      - xarray==2025.1.2
+      - dask==2025.2.0
+      - earthaccess==0.14.0
+      # ONNX Runtime: NVIDIA GPU build on Windows and Linux x86-64 (CUDA 12 and cuDNN 9 included;
+      # it also runs on the CPU), CPU build on macOS (13 or later) and Linux ARM.
+      - onnxruntime-gpu[cuda,cudnn]==1.21.0; sys_platform == "win32" or (sys_platform == "linux" and platform_machine == "x86_64")
+      - onnxruntime==1.21.0; sys_platform == "darwin" or (sys_platform == "linux" and platform_machine != "x86_64")
