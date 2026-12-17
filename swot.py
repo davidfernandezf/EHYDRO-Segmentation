@@ -44,10 +44,11 @@
 # =============================================================================
 
 import contextlib
-import io
 import re
 import sqlite3
 import struct
+import threading
+import time
 import warnings
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
@@ -75,7 +76,10 @@ TEMPORAL_THRESHOLD_M = 0.5     # temporal check (None to disable it)
 TEMPORAL_WINDOW_DAYS = 30
 CONFIRMATION_DAYS = 2          # another track within these days can confirm an elevation
 MAX_STD_M = 2.0                # more dispersed passes are checked against the reliable ones (mask only)
-N_THREADS = 4                  # passes downloaded at a time (each one uses RAM)
+N_THREADS = 4                  # passes downloaded at a time at first (each one uses RAM); halved
+                               # automatically for the passes whose download fails for a while
+RETRY_WAIT_S = 30              # wait before retrying those passes
+DOWNLOAD_TIMEOUT_S = (60, 300)  # s to connect, and s without receiving any data (a slow download is not cut)
 REDNAP_GEOID = Path(__file__).parent / "geoid" / "es_ign_egm08-rednap.tif"   # IGN, via PROJ-data
 
 
@@ -386,30 +390,75 @@ def process_passes(zone, passes, masks=None, save_points=False):
         return
 
     earthaccess.login(strategy="interactive", persist=True)   # only if there are passes to download
-    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-        files = earthaccess.open(list(new["granule"]))       # without the earthaccess progress bars
     rows = []
+    n_threads = N_THREADS
+    while True:
+        timed_out = []
 
-    def process(remote_file, name):
-        try:
-            return _pass_elevation(remote_file, name, outline, save_points,
-                                   None if masks is None else masks[name])
-        except Exception as exc:
-            print(f"  {name}: could not be processed ({type(exc).__name__}: {exc}); it will be retried next time")
-        finally:
-            remote_file.close()
+        def process(granule, name):
+            remote_file = None
+            try:
+                remote_file = _download(granule)
+                return _pass_elevation(remote_file, name, outline, save_points,
+                                       None if masks is None else masks[name])
+            except Exception as exc:
+                if n_threads > 1 and _is_transient(exc):
+                    timed_out.append(name)     # retried below, with fewer downloads at a time
+                else:
+                    print(f"  {name}: could not be processed ({type(exc).__name__}: {exc}); it will be retried next time")
+            finally:
+                if remote_file is not None:
+                    remote_file.close()
 
-    with ThreadPoolExecutor(N_THREADS) as threads:
-        tasks = threads.map(process, files, list(new["file"]))
-        for i, row in enumerate(tqdm(tasks, total=len(new), desc="SWOT passes", unit="pass"), 1):
-            if row is not None:
-                if "_points" in row:
-                    _save_points(zone, row)
-                rows.append(row)
-            if i % 10 == 0 or i == len(new):   # saved every 10 passes in case the run is interrupted
-                parts = [d for d in (db, pd.DataFrame(rows)) if not d.empty]
-                if parts:
-                    _save_db(zone, pd.concat(parts, ignore_index=True))
+        with ThreadPoolExecutor(n_threads) as threads:
+            tasks = threads.map(process, list(new["granule"]), list(new["file"]))
+            for i, row in enumerate(tqdm(tasks, total=len(new), desc=f"SWOT passes ({n_threads} at a time)",
+                                         unit="pass"), 1):
+                if row is not None:
+                    if "_points" in row:
+                        _save_points(zone, row)
+                    rows.append(row)
+                if i % 10 == 0 or i == len(new):   # saved every 10 passes in case the run is interrupted
+                    parts = [d for d in (db, pd.DataFrame(rows)) if not d.empty]
+                    if parts:
+                        _save_db(zone, pd.concat(parts, ignore_index=True))
+
+        if not timed_out:
+            break
+        n_threads = max(1, n_threads // 2)
+        new = new[new["file"].isin(timed_out)]
+        print(f"  {len(new)} passes could not be downloaded (slow connection or NASA server busy); "
+              f"retrying them {n_threads} at a time in {RETRY_WAIT_S} s.")
+        time.sleep(RETRY_WAIT_S)
+
+
+_sessions = threading.local()
+
+
+def _download(granule):
+    """Whole PIXC file in memory, from NASA Earthdata. A slow download is never cut: it only
+    fails if the connection cannot be opened or no data arrive for DOWNLOAD_TIMEOUT_S seconds
+    (earthaccess.open stopped any file that took more than 5 minutes)."""
+    if not hasattr(_sessions, "session"):            # one authenticated session per thread
+        _sessions.session = earthaccess.get_requests_https_session()
+    links = granule.data_links()
+    url = next((u for u in links if urlparse(u).path.endswith(".nc")), links[0])
+    data = BytesIO()
+    with _sessions.session.get(url, stream=True, timeout=DOWNLOAD_TIMEOUT_S) as response:
+        response.raise_for_status()
+        for chunk in response.iter_content(1 << 20):
+            data.write(chunk)
+    data.seek(0)
+    return data
+
+
+def _is_transient(exc):
+    """Errors that usually go away by retrying: time-outs and cut connections (slow or unstable
+    connection) and temporary NASA server errors (500, 502, 503, 504)."""
+    status = getattr(exc, "status", None) or getattr(getattr(exc, "response", None), "status_code", None)
+    kind = type(exc).__name__
+    return (isinstance(exc, (TimeoutError, ConnectionError)) or "Timeout" in kind
+            or "Connection" in kind or "ChunkedEncoding" in kind or status in (500, 502, 503, 504))
 
 
 def read_swot(zone, start=None, end=None, pixels="s1_water"):
